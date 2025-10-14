@@ -75,31 +75,30 @@ namespace OWASP.WebGoat.NET.App_Code.DB
             //encode password
             string encoded_password = Encoder.Encode(password);
             
-            //check email/password
-            string sql = "select * from CustomerLogin where email = '" + email + "' and password = '" + 
-                         encoded_password + "';";
+            //check email/password with parameterized query
+            string sql = "select * from CustomerLogin where email = @email and password = @password";
                         
             using (SqliteConnection connection = new SqliteConnection(_connectionString))
             {
                 connection.Open();
 
-                SqliteDataAdapter da = new SqliteDataAdapter(sql, connection);
-            
-                //TODO: User reader instead (for all calls)
-                DataSet ds = new DataSet();
-            
-                da.Fill(ds);
+                SqliteCommand command = new SqliteCommand(sql, connection);
+                command.Parameters.AddWithValue("@email", email);
+                command.Parameters.AddWithValue("@password", encoded_password);
                 
-                try
+                using (SqliteDataReader reader = command.ExecuteReader())
                 {
-                    return ds.Tables[0].Rows.Count == 0;
-                }
-                catch (Exception ex)
-                {
-                    //Log this and pass the ball along.
-                    log.Error("Error checking login", ex);
-                    
-                    throw new Exception("Error checking login", ex);
+                    try
+                    {
+                        return reader.HasRows;
+                    }
+                    catch (Exception ex)
+                    {
+                        //Log this and pass the ball along.
+                        log.Error("Error checking login", ex);
+                        
+                        throw new Exception("Error checking login", ex);
+                    }
                 }
             }
         }
@@ -131,35 +130,38 @@ namespace OWASP.WebGoat.NET.App_Code.DB
             string error_message = null;
             try
             {
-                //get data
-                string sql = "select * from CustomerLogin where email = '" + email + "';";
+                //get data with parameterized query
+                string sql = "select * from CustomerLogin where email = @email";
                 
                 using (SqliteConnection connection = new SqliteConnection(_connectionString))
                 {
                     connection.Open();
 
-                    SqliteDataAdapter da = new SqliteDataAdapter(sql, connection);
-                    DataSet ds = new DataSet();
-                    da.Fill(ds);
-
-                    //check if email address exists
-                    if (ds.Tables[0].Rows.Count == 0)
+                    SqliteCommand command = new SqliteCommand(sql, connection);
+                    command.Parameters.AddWithValue("@email", email);
+                    
+                    using (SqliteDataReader reader = command.ExecuteReader())
                     {
-                        error_message = "Email Address Not Found!";
-                        return error_message;
-                    }
+                        //check if email address exists
+                        if (!reader.HasRows)
+                        {
+                            error_message = "Email Address Not Found!";
+                            return error_message;
+                        }
 
-                    string encoded_password = ds.Tables[0].Rows[0]["Password"].ToString();
-                    string decoded_password = Encoder.Decode(encoded_password);
+                        reader.Read();
+                        string encoded_password = reader["Password"].ToString();
+                        string decoded_password = Encoder.Decode(encoded_password);
 
-                    if (password.Trim().ToLower() != decoded_password.Trim().ToLower())
-                    {
-                        error_message = "Password Not Valid For This Email Address!";
-                    }
-                    else
-                    {
-                        //login successful
-                        error_message = null;
+                        if (password.Trim().ToLower() != decoded_password.Trim().ToLower())
+                        {
+                            error_message = "Password Not Valid For This Email Address!";
+                        }
+                        else
+                        {
+                            //login successful
+                            error_message = null;
+                        }
                     }
                 }
                 
@@ -167,11 +169,12 @@ namespace OWASP.WebGoat.NET.App_Code.DB
             catch (SqliteException ex)
             {
                 log.Error("Error with custom customer login", ex);
-                error_message = ex.Message;
+                error_message = "An error occurred during login.";
             }
             catch (Exception ex)
             {
                 log.Error("Error with custom customer login", ex);
+                error_message = "An error occurred during login.";
             }
 
             return error_message;    
@@ -187,14 +190,17 @@ namespace OWASP.WebGoat.NET.App_Code.DB
                 {
                     connection.Open();
 
-                    string sql = "select email from CustomerLogin where customerNumber = " + customerNumber;
+                    string sql = "select email from CustomerLogin where customerNumber = @customerNumber";
                     SqliteCommand command = new SqliteCommand(sql, connection);
-                    output = command.ExecuteScalar().ToString();
+                    command.Parameters.AddWithValue("@customerNumber", customerNumber);
+                    var result = command.ExecuteScalar();
+                    output = result?.ToString();
                 } 
             }
             catch (Exception ex)
             {
-                output = ex.Message;
+                log.Error("Error getting customer email", ex);
+                output = "Error retrieving email.";
             }
             return output;
         }
@@ -204,7 +210,7 @@ namespace OWASP.WebGoat.NET.App_Code.DB
             string sql = "select Customers.customerNumber, Customers.customerName, Customers.logoFileName, Customers.contactLastName, Customers.contactFirstName, " +
                 "Customers.phone, Customers.addressLine1, Customers.addressLine2, Customers.city, Customers.state, Customers.postalCode, Customers.country, " +
                 "Customers.salesRepEmployeeNumber, Customers.creditLimit, CustomerLogin.email, CustomerLogin.password, CustomerLogin.question_id, CustomerLogin.answer " +
-                "From Customers, CustomerLogin where Customers.customerNumber = CustomerLogin.customerNumber and Customers.customerNumber = " + customerNumber;
+                "From Customers, CustomerLogin where Customers.customerNumber = CustomerLogin.customerNumber and Customers.customerNumber = @customerNumber";
 
             DataSet ds = new DataSet();
             try
@@ -215,6 +221,7 @@ namespace OWASP.WebGoat.NET.App_Code.DB
                     connection.Open();
 
                     SqliteDataAdapter da = new SqliteDataAdapter(sql, connection);
+                    da.SelectCommand.Parameters.AddWithValue("@customerNumber", customerNumber);
                     da.Fill(ds);
                 }
 
@@ -262,7 +269,7 @@ namespace OWASP.WebGoat.NET.App_Code.DB
 
         public string AddComment(string productCode, string email, string comment)
         {
-            string sql = "insert into Comments(productCode, email, comment) values ('" + productCode + "','" + email + "','" + comment + "');";
+            string sql = "insert into Comments(productCode, email, comment) values (@productCode, @email, @comment)";
             string output = null;
             
             try
@@ -272,13 +279,16 @@ namespace OWASP.WebGoat.NET.App_Code.DB
                 {
                     connection.Open();
                     SqliteCommand command = new SqliteCommand(sql, connection);
+                    command.Parameters.AddWithValue("@productCode", productCode);
+                    command.Parameters.AddWithValue("@email", email);
+                    command.Parameters.AddWithValue("@comment", comment);
                     command.ExecuteNonQuery();
                 }
             }
             catch (Exception ex)
             {
                 log.Error("Error adding comment", ex);
-                output = ex.Message;
+                output = "Error adding comment.";
             }
             
             return output;
@@ -286,7 +296,7 @@ namespace OWASP.WebGoat.NET.App_Code.DB
 
         public string UpdateCustomerPassword(int customerNumber, string password)
         {
-            string sql = "update CustomerLogin set password = '" + Encoder.Encode(password) + "' where customerNumber = " + customerNumber;
+            string sql = "update CustomerLogin set password = @password where customerNumber = @customerNumber";
             string output = null;
             try
             {
@@ -296,16 +306,18 @@ namespace OWASP.WebGoat.NET.App_Code.DB
                     connection.Open();
 
                     SqliteCommand command = new SqliteCommand(sql, connection);
+                    command.Parameters.AddWithValue("@password", Encoder.Encode(password));
+                    command.Parameters.AddWithValue("@customerNumber", customerNumber);
                 
                     int rows_added = command.ExecuteNonQuery();
                     
-                    log.Info("Rows Added: " + rows_added + " to comment table");
+                    log.Info("Rows Updated: " + rows_added + " in CustomerLogin table");
                 }
             }
             catch (Exception ex)
             {
                 log.Error("Error updating customer password", ex);
-                output = ex.Message;
+                output = "Error updating password.";
             }
             return output;
         }
@@ -313,8 +325,8 @@ namespace OWASP.WebGoat.NET.App_Code.DB
         public string[] GetSecurityQuestionAndAnswer(string email)
         {
             string sql = "select SecurityQuestions.question_text, CustomerLogin.answer from CustomerLogin, " + 
-                "SecurityQuestions where CustomerLogin.email = '" + email + "' and CustomerLogin.question_id = " +
-                "SecurityQuestions.question_id;";
+                "SecurityQuestions where CustomerLogin.email = @email and CustomerLogin.question_id = " +
+                "SecurityQuestions.question_id";
                 
             string[] qAndA = new string[2];
             
@@ -323,6 +335,7 @@ namespace OWASP.WebGoat.NET.App_Code.DB
                 connection.Open();
 
                 SqliteDataAdapter da = new SqliteDataAdapter(sql, connection);
+                da.SelectCommand.Parameters.AddWithValue("@email", email);
                 
                 DataSet ds = new DataSet();
                 da.Fill(ds);
@@ -348,9 +361,10 @@ namespace OWASP.WebGoat.NET.App_Code.DB
                 {
                     connection.Open();
 
-                    //get data
-                    string sql = "select * from CustomerLogin where email = '" + email + "';";
+                    //get data with parameterized query
+                    string sql = "select * from CustomerLogin where email = @email";
                     SqliteDataAdapter da = new SqliteDataAdapter(sql, connection);
+                    da.SelectCommand.Parameters.AddWithValue("@email", email);
                     DataSet ds = new DataSet();
                     da.Fill(ds);
 
@@ -359,15 +373,18 @@ namespace OWASP.WebGoat.NET.App_Code.DB
                     {
                         result = "Email Address Not Found!";
                     }
-
-                    string encoded_password = ds.Tables[0].Rows[0]["Password"].ToString();
-                    string decoded_password = Encoder.Decode(encoded_password);
-                    result = decoded_password;
+                    else
+                    {
+                        string encoded_password = ds.Tables[0].Rows[0]["Password"].ToString();
+                        string decoded_password = Encoder.Decode(encoded_password);
+                        result = decoded_password;
+                    }
                 }
             }
             catch (Exception ex)
             {
-                result = ex.Message;
+                log.Error("Error getting password by email", ex);
+                result = "Error retrieving password.";
             }
             return result;
         }

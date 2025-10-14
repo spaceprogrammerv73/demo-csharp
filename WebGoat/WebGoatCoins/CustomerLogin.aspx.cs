@@ -33,7 +33,8 @@ namespace OWASP.WebGoat.NET.WebGoatCoins
             string email = txtUserName.Text;
             string pwd = txtPassword.Text;
 
-            log.Info("User " + email + " attempted to log in with password " + pwd);
+            // Never log passwords - security risk!
+            log.Info("User " + email + " attempted to log in");
 
             if (!du.IsValidCustomerLogin(email, pwd))
             {

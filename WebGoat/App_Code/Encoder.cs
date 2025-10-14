@@ -131,6 +131,78 @@ namespace OWASP.WebGoat.NET.App_Code
         }
 
         /// <summary>
+        /// Securely hash a password using PBKDF2 with SHA256
+        /// </summary>
+        /// <param name="password">Password to hash</param>
+        /// <returns>Base64 encoded hash with salt</returns>
+        public static string HashPassword(string password)
+        {
+            if (string.IsNullOrEmpty(password))
+                throw new ArgumentNullException("password");
+
+            // Generate a random salt
+            byte[] salt = new byte[32];
+            using (var rng = new RNGCryptoServiceProvider())
+            {
+                rng.GetBytes(salt);
+            }
+
+            // Hash the password with PBKDF2
+            using (var pbkdf2 = new Rfc2898DeriveBytes(password, salt, 10000))
+            {
+                byte[] hash = pbkdf2.GetBytes(32);
+                
+                // Combine salt and hash
+                byte[] hashBytes = new byte[64];
+                Array.Copy(salt, 0, hashBytes, 0, 32);
+                Array.Copy(hash, 0, hashBytes, 32, 32);
+                
+                return Convert.ToBase64String(hashBytes);
+            }
+        }
+
+        /// <summary>
+        /// Verify a password against a hash
+        /// </summary>
+        /// <param name="password">Password to verify</param>
+        /// <param name="hash">Hash to verify against</param>
+        /// <returns>True if password matches</returns>
+        public static bool VerifyPassword(string password, string hash)
+        {
+            if (string.IsNullOrEmpty(password) || string.IsNullOrEmpty(hash))
+                return false;
+
+            try
+            {
+                // Extract the salt and hash from the stored hash
+                byte[] hashBytes = Convert.FromBase64String(hash);
+                if (hashBytes.Length != 64)
+                    return false;
+                
+                byte[] salt = new byte[32];
+                Array.Copy(hashBytes, 0, salt, 0, 32);
+                
+                // Hash the provided password with the same salt
+                using (var pbkdf2 = new Rfc2898DeriveBytes(password, salt, 10000))
+                {
+                    byte[] testHash = pbkdf2.GetBytes(32);
+                    
+                    // Compare the hashes
+                    for (int i = 0; i < 32; i++)
+                    {
+                        if (hashBytes[i + 32] != testHash[i])
+                            return false;
+                    }
+                    return true;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
         /// returns an base64 encoded string
         /// </summary>
         /// <param name="s">string to encode</param>
