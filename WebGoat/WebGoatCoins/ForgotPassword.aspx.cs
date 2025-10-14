@@ -64,12 +64,14 @@ namespace OWASP.WebGoat.NET.WebGoatCoins
                     PanelForgotPasswordStep1.Visible = false;
                     PanelForgotPasswordStep2.Visible = false;
                     PanelForgotPasswordStep3.Visible = true;
-                    labelPassword.Text = "Security Question Challenge Successfully Completed! <br/>Your password is: " + getPassword(txtEmail.Text);
+                    labelPassword.Text = "Security Question Challenge Successfully Completed! <br/>A password reset email has been sent to your registered email address.";
                 }
             }
             catch (Exception ex)
             {
-                labelMessage.Text = "An unknown error occurred - Do you have cookies turned on? Further Details: " + ex.Message;
+                labelMessage.Text = "An error occurred while processing your request. Please try again later.";
+                // Log the actual error for debugging purposes
+                System.Diagnostics.Debug.WriteLine("ForgotPassword Error: " + ex.Message);
             }
         }
 

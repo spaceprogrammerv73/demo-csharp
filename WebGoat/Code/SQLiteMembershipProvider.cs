@@ -1047,7 +1047,7 @@ namespace TechInfoSystems.Data.SQLite
 			}
 			SecUtility.CheckParameter (ref encodedPwdAnswer, this.RequiresQuestionAndAnswer, this.RequiresQuestionAndAnswer, false, MAX_PASSWORD_ANSWER_LENGTH, "passwordAnswer");
 
-			string newPassword = Membership.GeneratePassword (NEW_PASSWORD_LENGTH, MinRequiredNonAlphanumericCharacters);
+			string newPassword = GenerateSecurePassword(NEW_PASSWORD_LENGTH, MinRequiredNonAlphanumericCharacters);
 
 			ValidatePasswordEventArgs e = new ValidatePasswordEventArgs (username, newPassword, false);
 			this.OnValidatingPassword (e);
@@ -1952,6 +1952,68 @@ namespace TechInfoSystems.Data.SQLite
 			}
 			param = param.Trim ();
 			return (((!checkIfEmpty || (param.Length >= 1)) && ((maxSize <= 0) || (param.Length <= maxSize))) && (!checkForCommas || !param.Contains (",")));
+		}
+
+		/// <summary>
+		/// Generates a cryptographically secure password
+		/// </summary>
+		/// <param name="length">Length of the password</param>
+		/// <param name="numberOfNonAlphanumericCharacters">Number of non-alphanumeric characters required</param>
+		/// <returns>Secure random password</returns>
+		private string GenerateSecurePassword(int length, int numberOfNonAlphanumericCharacters)
+		{
+			const string alphanumericChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+			const string nonAlphanumericChars = "!@#$%^&*()_+-=[]{}|;:,.<>?";
+			
+			using (var rng = new RNGCryptoServiceProvider())
+			{
+				StringBuilder password = new StringBuilder();
+				byte[] randomBytes = new byte[4];
+				
+				// Add required non-alphanumeric characters
+				for (int i = 0; i < numberOfNonAlphanumericCharacters; i++)
+				{
+					rng.GetBytes(randomBytes);
+					int index = Math.Abs(BitConverter.ToInt32(randomBytes, 0)) % nonAlphanumericChars.Length;
+					password.Append(nonAlphanumericChars[index]);
+				}
+				
+				// Fill the rest with alphanumeric characters
+				for (int i = numberOfNonAlphanumericCharacters; i < length; i++)
+				{
+					rng.GetBytes(randomBytes);
+					int index = Math.Abs(BitConverter.ToInt32(randomBytes, 0)) % alphanumericChars.Length;
+					password.Append(alphanumericChars[index]);
+				}
+				
+				// Shuffle the password to distribute non-alphanumeric characters randomly
+				return ShuffleString(password.ToString(), rng);
+			}
+		}
+		
+		/// <summary>
+		/// Shuffles the characters in a string using a cryptographically secure random number generator
+		/// </summary>
+		/// <param name="input">Input string to shuffle</param>
+		/// <param name="rng">Random number generator</param>
+		/// <returns>Shuffled string</returns>
+		private string ShuffleString(string input, RNGCryptoServiceProvider rng)
+		{
+			char[] array = input.ToCharArray();
+			byte[] randomBytes = new byte[4];
+			
+			for (int i = array.Length - 1; i > 0; i--)
+			{
+				rng.GetBytes(randomBytes);
+				int j = Math.Abs(BitConverter.ToInt32(randomBytes, 0)) % (i + 1);
+				
+				// Swap
+				char temp = array[i];
+				array[i] = array[j];
+				array[j] = temp;
+			}
+			
+			return new string(array);
 		}
 
 	}

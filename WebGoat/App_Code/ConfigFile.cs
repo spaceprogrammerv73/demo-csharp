@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.IO;
+using System.Security.Cryptography;
+using System.Web.Security;
+using System.Linq;
 
 namespace OWASP.WebGoat.NET.App_Code
 {
@@ -15,6 +18,12 @@ namespace OWASP.WebGoat.NET.App_Code
         private UTF8Encoding _encoding = new UTF8Encoding();
             
         private const char SPLIT_CHAR = '=';
+        
+        // List of sensitive keys that should be encrypted
+        private static readonly HashSet<string> SensitiveKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "password", "pwd", "pass", "key", "secret", "token", "connectionstring"
+        };
         
         public ConfigFile(string fileName)
         {
@@ -44,7 +53,15 @@ namespace OWASP.WebGoat.NET.App_Code
                 if (tokens.Length >=2)
                 {
                     string key = tokens[0].ToLower();
-                    _settings[key] = tokens[1];
+                    string value = tokens[1];
+                    
+                    // Decrypt sensitive values when loading
+                    if (IsSensitiveKey(key) && IsEncrypted(value))
+                    {
+                        value = DecryptValue(value);
+                    }
+                    
+                    _settings[key] = value;
                     
                     if (!string.IsNullOrEmpty(comment))
                         _settingComments[key] = comment;
@@ -76,7 +93,15 @@ namespace OWASP.WebGoat.NET.App_Code
                     builder.AppendLine();
                 }
                 
-                builder.AppendFormat("{0}={1}", pair.Key, pair.Value);
+                string value = pair.Value;
+                
+                // Encrypt sensitive values when saving
+                if (IsSensitiveKey(pair.Key))
+                {
+                    value = EncryptValue(value);
+                }
+                
+                builder.AppendFormat("{0}={1}", pair.Key, value);
                 builder.AppendLine();
             }
                 
@@ -101,6 +126,73 @@ namespace OWASP.WebGoat.NET.App_Code
         public void Remove(string key)
         {
             _settings.Remove(key.ToLower());
+        }
+        
+        /// <summary>
+        /// Determines if a key represents sensitive information
+        /// </summary>
+        /// <param name="key">The configuration key</param>
+        /// <returns>True if the key is sensitive</returns>
+        private bool IsSensitiveKey(string key)
+        {
+            return SensitiveKeys.Any(sensitiveKey => key.ToLowerInvariant().Contains(sensitiveKey));
+        }
+        
+        /// <summary>
+        /// Encrypts a sensitive value using MachineKey protection
+        /// </summary>
+        /// <param name="value">Value to encrypt</param>
+        /// <returns>Encrypted value with prefix</returns>
+        private string EncryptValue(string value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return value;
+                
+            try
+            {
+                byte[] valueBytes = Encoding.UTF8.GetBytes(value);
+                byte[] encryptedBytes = MachineKey.Protect(valueBytes, "ConfigFile");
+                return "ENC:" + Convert.ToBase64String(encryptedBytes);
+            }
+            catch
+            {
+                // Fallback to original value if encryption fails
+                return value;
+            }
+        }
+        
+        /// <summary>
+        /// Decrypts a value that was encrypted using EncryptValue
+        /// </summary>
+        /// <param name="encryptedValue">Encrypted value with prefix</param>
+        /// <returns>Decrypted value</returns>
+        private string DecryptValue(string encryptedValue)
+        {
+            if (string.IsNullOrEmpty(encryptedValue) || !encryptedValue.StartsWith("ENC:"))
+                return encryptedValue;
+                
+            try
+            {
+                string base64Value = encryptedValue.Substring(4); // Remove "ENC:" prefix
+                byte[] encryptedBytes = Convert.FromBase64String(base64Value);
+                byte[] decryptedBytes = MachineKey.Unprotect(encryptedBytes, "ConfigFile");
+                return Encoding.UTF8.GetString(decryptedBytes);
+            }
+            catch
+            {
+                // Return as-is if decryption fails
+                return encryptedValue;
+            }
+        }
+        
+        /// <summary>
+        /// Checks if a value is encrypted
+        /// </summary>
+        /// <param name="value">Value to check</param>
+        /// <returns>True if the value is encrypted</returns>
+        private bool IsEncrypted(string value)
+        {
+            return !string.IsNullOrEmpty(value) && value.StartsWith("ENC:");
         }
     }
 }
