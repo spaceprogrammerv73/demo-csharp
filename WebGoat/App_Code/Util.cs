@@ -92,6 +92,13 @@ namespace OWASP.WebGoat.NET.App_Code
                     string replaced;
                     while ((line = reader.ReadLine()) != null)
                     {
+                        // Sanitize input to prevent command injection
+                        if (ContainsDangerousContent(line))
+                        {
+                            log.Warn($"Dangerous content detected in line: {line}. Skipping.");
+                            continue;
+                        }
+                        
                         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
                             replaced = line.Replace("DB_Scripts/datafiles/", "DB_Scripts\\\\datafiles\\\\");
                         else
@@ -133,6 +140,30 @@ namespace OWASP.WebGoat.NET.App_Code
         {
             string commandName = Path.GetFileName(cmd).ToLowerInvariant();
             return AllowedCommands.Contains(commandName);
+        }
+        
+        /// <summary>
+        /// Checks if content contains potentially dangerous command injection patterns
+        /// </summary>
+        /// <param name="content">Content to validate</param>
+        /// <returns>True if dangerous content is detected</returns>
+        private static bool ContainsDangerousContent(string content)
+        {
+            if (string.IsNullOrEmpty(content))
+                return false;
+                
+            // Check for common command injection patterns
+            string[] dangerousPatterns = {
+                ";", "|", "&", "$(", "`", "<", ">", "*", "?", "[", "]"  
+            };
+            
+            foreach (string pattern in dangerousPatterns)
+            {
+                if (content.Contains(pattern))
+                    return true;
+            }
+            
+            return false;
         }
     }
 }
