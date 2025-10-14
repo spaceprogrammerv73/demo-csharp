@@ -58,6 +58,13 @@ namespace OWASP.WebGoat.NET.App_Code
                     string replaced;
                     while ((line = reader.ReadLine()) != null)
                     {
+                        // Sanitize input to prevent command injection
+                        if (ContainsDangerousContent(line))
+                        {
+                            log.Warn($"Dangerous content detected in line: {line}. Skipping.");
+                            continue;
+                        }
+                        
                         if (Environment.OSVersion.Platform == PlatformID.Win32NT)
                             replaced = line.Replace("DB_Scripts/datafiles/", "DB_Scripts\\\\datafiles\\\\");
                         else

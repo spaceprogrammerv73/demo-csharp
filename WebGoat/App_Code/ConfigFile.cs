@@ -76,7 +76,15 @@ namespace OWASP.WebGoat.NET.App_Code
                     builder.AppendLine();
                 }
                 
-                builder.AppendFormat("{0}={1}", pair.Key, pair.Value);
+                string value = pair.Value;
+                
+                // Encrypt sensitive values when saving
+                if (IsSensitiveKey(pair.Key))
+                {
+                    value = EncryptValue(value);
+                }
+                
+                builder.AppendFormat("{0}={1}", pair.Key, value);
                 builder.AppendLine();
             }
                 

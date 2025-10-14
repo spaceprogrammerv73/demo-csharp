@@ -30,7 +30,16 @@ namespace OWASP.WebGoat.NET.WebGoatCoins
                 }
 
                 string output = du.UpdateCustomerPassword(int.Parse(customerNumber), txtPassword1.Text);
-                labelMessage.Text = output;
+                
+                // Don't expose sensitive information - provide generic success/error messages
+                if (string.IsNullOrEmpty(output))
+                {
+                    labelMessage.Text = "Password updated successfully!";
+                }
+                else
+                {
+                    labelMessage.Text = "An error occurred while updating your password. Please try again.";
+                }
             }
             else
             {
