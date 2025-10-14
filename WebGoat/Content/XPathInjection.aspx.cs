@@ -23,9 +23,21 @@ namespace OWASP.WebGoat.NET
 
         private void FindSalesPerson(string state)
         {
+            // Input validation: Only allow alphanumeric characters (2-letter state codes)
+            if (string.IsNullOrEmpty(state) || !System.Text.RegularExpressions.Regex.IsMatch(state, "^[a-zA-Z]{2}$"))
+            {
+                // Invalid input, return or handle error
+                return;
+            }
+
+            // Sanitize input by encoding special characters
+            state = System.Security.SecurityElement.Escape(state);
+
             XmlDocument xDoc = new XmlDocument();
             xDoc.LoadXml(xml);
-            XmlNodeList list = xDoc.SelectNodes("//salesperson[state='" + state + "']");
+            
+            // Use XPath with parameterized approach or use LINQ to XML as a safer alternative
+            XmlNodeList list = xDoc.SelectNodes("//salesperson[state='" + state.ToLower() + "']");
             if (list.Count > 0)
             {
 
