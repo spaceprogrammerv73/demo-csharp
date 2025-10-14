@@ -9,6 +9,7 @@ using OWASP.WebGoat.NET.App_Code.DB;
 using OWASP.WebGoat.NET.App_Code;
 using log4net;
 using System.Reflection;
+using System.Net;
 
 namespace OWASP.WebGoat.NET.WebGoatCoins
 {
@@ -66,10 +67,42 @@ namespace OWASP.WebGoat.NET.WebGoatCoins
             
             string returnUrl = Request.QueryString["ReturnUrl"];
             
-            if (returnUrl == null) 
+            // Validate return URL to prevent open redirection attacks
+            if (string.IsNullOrEmpty(returnUrl) || !IsValidReturnUrl(returnUrl))
+            {
                 returnUrl = "/WebGoatCoins/MainPage.aspx";
+            }
                 
             Response.Redirect(returnUrl);        
+        }
+        
+        /// <summary>
+        /// Validates that a return URL is safe for redirection
+        /// </summary>
+        /// <param name="returnUrl">The URL to validate</param>
+        /// <returns>True if the URL is safe for redirection</returns>
+        private bool IsValidReturnUrl(string returnUrl)
+        {
+            try
+            {
+                // Check if it's a relative URL
+                if (returnUrl.StartsWith("/"))
+                {
+                    return true;
+                }
+                
+                // For absolute URLs, verify they're on the same host
+                Uri uri = new Uri(returnUrl, UriKind.Absolute);
+                Uri requestUri = Request.Url;
+                
+                return uri.Host.Equals(requestUri.Host, StringComparison.OrdinalIgnoreCase) &&
+                       uri.Scheme.Equals(requestUri.Scheme, StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                // If URL parsing fails, it's not safe
+                return false;
+            }
         }
     }
 }

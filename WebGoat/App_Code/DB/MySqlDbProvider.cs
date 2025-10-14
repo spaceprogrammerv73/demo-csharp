@@ -311,7 +311,7 @@ namespace OWASP.WebGoat.NET.App_Code.DB
             catch (Exception ex)
             {
                 log.Error("Error updating customer password", ex);
-                output = ex.Message;
+                output = "An error occurred while updating your password. Please try again.";
             }
             return output;
         }
